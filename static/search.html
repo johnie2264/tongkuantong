@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>同款通 - 确认搜索词</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+
+  <!-- Header -->
+  <div class="header">
+    <button class="back-btn" onclick="goBack()">←</button>
+    确认搜索词
+  </div>
+
+  <!-- Image Thumbnail -->
+  <div class="search-thumb" id="thumbWrapper">
+    <img id="thumbImg" src="" alt="商品图片">
+  </div>
+  <div class="search-thumb-label">识别到的商品</div>
+
+  <!-- Candidate Chips -->
+  <div class="chips-section" id="chipsSection">
+    <div class="chips-title">选择搜索关键词（可多选）</div>
+    <div class="chips-container" id="chipsContainer"></div>
+  </div>
+
+  <!-- Custom Input -->
+  <div class="custom-input-section">
+    <input class="custom-input" id="customInput" type="text" placeholder="或输入自定义搜索词..." oninput="onCustomInput()">
+  </div>
+
+  <!-- Bottom Spacer -->
+  <div class="bottom-spacer"></div>
+
+  <!-- Bottom Search Button -->
+  <div class="bottom-bar">
+    <button class="search-btn" id="searchBtn" disabled onclick="doSearch()">🔍 搜索</button>
+  </div>
+
+  <!-- Toast -->
+  <div class="toast" id="toast"></div>
+
+  <script>
+    var candidates = [];
+    var selectedSet = {};  // candidate -> boolean
+    var customKeyword = '';
+
+    function showToast(msg, duration) {
+      duration = duration || 2500;
+      var el = document.getElementById('toast');
+      el.textContent = msg;
+      el.classList.add('visible');
+      setTimeout(function() {
+        el.classList.remove('visible');
+      }, duration);
+    }
+
+    function goBack() {
+      window.location.href = 'index.html';
+    }
+
+    function getUrlParams() {
+      var params = {};
+      var qs = window.location.search.substring(1);
+      var pairs = qs.split('&');
+      for (var i = 0; i < pairs.length; i++) {
+        var pair = pairs[i].split('=');
+        var key = decodeURIComponent(pair[0]);
+        var val = pair.length > 1 ? decodeURIComponent(pair[1]) : '';
+        params[key] = val;
+      }
+      return params;
+    }
+
+    function renderChips() {
+      var container = document.getElementById('chipsContainer');
+      container.innerHTML = '';
+      for (var i = 0; i < candidates.length; i++) {
+        (function(word) {
+          var chip = document.createElement('div');
+          chip.className = 'chip' + (selectedSet[word] ? ' selected' : '');
+          chip.textContent = word;
+          chip.onclick = function() {
+            toggleChip(word);
+          };
+          container.appendChild(chip);
+        })(candidates[i]);
+      }
+    }
+
+    function toggleChip(word) {
+      if (selectedSet[word]) {
+        delete selectedSet[word];
+      } else {
+        selectedSet[word] = true;
+      }
+      renderChips();
+      updateSearchBtn();
+    }
+
+    function onCustomInput() {
+      customKeyword = document.getElementById('customInput').value.trim();
+      updateSearchBtn();
+    }
+
+    function updateSearchBtn() {
+      var hasSelection = Object.keys(selectedSet).length > 0;
+      var hasCustom = customKeyword.length > 0;
+      var btn = document.getElementById('searchBtn');
+      btn.disabled = !(hasSelection || hasCustom);
+    }
+
+    function doSearch() {
+      var selectedWords = Object.keys(selectedSet);
+      var keyword;
+
+      if (customKeyword.length > 0) {
+        keyword = customKeyword;
+      } else if (selectedWords.length > 0) {
+        keyword = selectedWords.join(' ');
+      } else {
+        showToast('请选择或输入搜索词');
+        return;
+      }
+
+      window.location.href = 'results.html?keyword=' + encodeURIComponent(keyword);
+    }
+
+    // --- Init ---
+    (function init() {
+      var params = getUrlParams();
+
+      // Load image
+      if (params.image) {
+        document.getElementById('thumbImg').src = params.image;
+      } else {
+        document.getElementById('thumbWrapper').style.display = 'none';
+      }
+
+      // Load candidates
+      if (params.candidates) {
+        candidates = params.candidates.split(',').filter(function(s) {
+          return s.trim().length > 0;
+        });
+        // Auto-select the first candidate
+        if (candidates.length > 0) {
+          selectedSet[candidates[0]] = true;
+        }
+        renderChips();
+        updateSearchBtn();
+      } else {
+        document.getElementById('chipsSection').innerHTML = '<div class="chips-title" style="color:#999;">未获取到候选词</div>';
+      }
+    })();
+  </script>
+
+</body>
+</html>

@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>同款通 - 拍照找同款</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+
+  <!-- Header -->
+  <div class="header">
+    <span class="brand-icon">📷</span>
+    <span>同款通</span>
+  </div>
+
+  <!-- Upload Area (shown when no image) -->
+  <div class="upload-area" id="uploadArea" onclick="triggerAlbum()">
+    <div class="upload-icon">📸</div>
+    <div class="upload-text">拍照或上传商品图片</div>
+    <div class="upload-hint">支持 JPG / PNG，最大 5MB</div>
+  </div>
+
+  <!-- Preview (shown after selecting image) -->
+  <div class="preview-section" id="previewSection">
+    <div class="preview-img-wrapper">
+      <img class="preview-img" id="previewImg" src="" alt="预览图片">
+      <button class="preview-remove" id="removeBtn" onclick="removeImage()">✕</button>
+    </div>
+  </div>
+
+  <!-- Action Buttons -->
+  <div class="action-row" id="actionRow">
+    <button class="action-btn btn-camera" onclick="openCamera()">
+      <span class="btn-icon">📷</span> 拍照
+    </button>
+    <button class="action-btn btn-album" onclick="triggerAlbum()">
+      <span class="btn-icon">🖼️</span> 从相册选择
+    </button>
+  </div>
+
+  <!-- Hidden inputs -->
+  <input type="file" class="hidden-input" id="albumInput" accept="image/jpeg,image/png,image/webp" onchange="handleFileSelect(event)">
+  <input type="file" class="hidden-input" id="cameraInput" accept="image/jpeg,image/png,image/webp" capture="environment" onchange="handleFileSelect(event)">
+
+  <!-- Loading Overlay -->
+  <div class="loading-overlay" id="loadingOverlay">
+    <div class="spinner"></div>
+    <div class="loading-text">识别中...</div>
+  </div>
+
+  <!-- Toast -->
+  <div class="toast" id="toast"></div>
+
+  <script>
+    const MAX_FILE_SIZE = 5 * 1024 * 1024; // 5MB
+    const SUPPORTED_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
+
+    let currentFile = null;
+
+    function showToast(msg, duration) {
+      duration = duration || 2500;
+      var el = document.getElementById('toast');
+      el.textContent = msg;
+      el.classList.add('visible');
+      setTimeout(function() {
+        el.classList.remove('visible');
+      }, duration);
+    }
+
+    function triggerAlbum() {
+      document.getElementById('albumInput').click();
+    }
+
+    function openCamera() {
+      document.getElementById('cameraInput').click();
+    }
+
+    function handleFileSelect(e) {
+      var file = e.target.files[0];
+      if (!file) return;
+
+      // Validate type
+      if (SUPPORTED_TYPES.indexOf(file.type) === -1) {
+        showToast('不支持的图片格式，请选择 JPG/PNG');
+        e.target.value = '';
+        return;
+      }
+
+      // Validate size
+      if (file.size > MAX_FILE_SIZE) {
+        showToast('图片太大，请选择 5MB 以内的图片');
+        e.target.value = '';
+        return;
+      }
+
+      currentFile = file;
+      showPreview(file);
+      uploadAndIdentify(file);
+    }
+
+    function showPreview(file) {
+      var reader = new FileReader();
+      reader.onload = function(e) {
+        document.getElementById('previewImg').src = e.target.result;
+        document.getElementById('uploadArea').style.display = 'none';
+        document.getElementById('previewSection').classList.add('visible');
+        document.getElementById('previewSection').classList.add('animate-in');
+      };
+      reader.readAsDataURL(file);
+    }
+
+    function removeImage() {
+      currentFile = null;
+      document.getElementById('previewImg').src = '';
+      document.getElementById('previewSection').classList.remove('visible');
+      document.getElementById('uploadArea').style.display = '';
+      document.getElementById('albumInput').value = '';
+      document.getElementById('cameraInput').value = '';
+    }
+
+    function uploadAndIdentify(file) {
+      var overlay = document.getElementById('loadingOverlay');
+      overlay.classList.add('visible');
+
+      var formData = new FormData();
+      formData.append('image', file);
+
+      fetch('/api/identify', {
+        method: 'POST',
+        body: formData
+      })
+      .then(function(res) {
+        if (!res.ok) {
+          throw new Error('服务器错误: ' + res.status);
+        }
+        return res.json();
+      })
+      .then(function(data) {
+        overlay.classList.remove('visible');
+        if (data.candidates && data.candidates.length > 0) {
+          var candidatesParam = encodeURIComponent(data.candidates.join(','));
+          // Generate base64 thumbnail for passing to search page
+          var thumbData = generateThumbnail(function(thumbBase64) {
+            var imageParam = encodeURIComponent(thumbBase64);
+            window.location.href = 'search.html?candidates=' + candidatesParam + '&image=' + imageParam;
+          });
+        } else {
+          showToast('未识别到商品，请重试');
+          removeImage();
+        }
+      })
+      .catch(function(err) {
+        overlay.classList.remove('visible');
+        showToast('识别失败: ' + err.message);
+        removeImage();
+      });
+    }
+
+    function generateThumbnail(callback) {
+      var img = document.getElementById('previewImg');
+      var canvas = document.createElement('canvas');
+      var maxThumbSize = 200;
+      var w = img.naturalWidth;
+      var h = img.naturalHeight;
+      var scale = Math.min(maxThumbSize / w, maxThumbSize / h, 1);
+      canvas.width = Math.round(w * scale);
+      canvas.height = Math.round(h * scale);
+      var ctx = canvas.getContext('2d');
+      ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+      var thumbBase64 = canvas.toDataURL('image/jpeg', 0.6);
+      if (callback) callback(thumbBase64);
+    }
+  </script>
+
+</body>
+</html>

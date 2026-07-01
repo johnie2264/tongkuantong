@@ -1,0 +1,491 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>同款通 - 搜索结果</title>
+  <link rel="stylesheet" href="css/style.css">
+  <style>
+    /* ===== Results Page Specific Styles ===== */
+    .keyword-bar {
+      background: var(--white);
+      padding: 10px 16px;
+      font-size: 14px;
+      color: var(--text-secondary);
+      border-bottom: 1px solid var(--border);
+    }
+    .keyword-bar span {
+      color: var(--primary);
+      font-weight: 600;
+    }
+
+    /* Loading state */
+    .loading-section {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 80px 16px;
+    }
+    .loading-section .spinner {
+      margin-bottom: 16px;
+    }
+
+    /* Empty / Error state */
+    .empty-section {
+      display: none;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 80px 16px;
+      text-align: center;
+    }
+    .empty-section.visible {
+      display: flex;
+    }
+    .empty-section .empty-icon {
+      font-size: 56px;
+      margin-bottom: 16px;
+      opacity: 0.6;
+    }
+    .empty-section .empty-text {
+      font-size: 16px;
+      color: var(--text-secondary);
+      margin-bottom: 20px;
+    }
+    .empty-section .empty-btn {
+      padding: 12px 32px;
+      background: var(--primary);
+      color: var(--white);
+      border: none;
+      border-radius: 24px;
+      font-size: 15px;
+      font-weight: 600;
+      cursor: pointer;
+      box-shadow: 0 4px 12px rgba(255,87,34,0.35);
+      transition: transform 0.15s;
+    }
+    .empty-section .empty-btn:active {
+      transform: scale(0.96);
+    }
+
+    /* Results container */
+    .results-container {
+      display: none;
+      padding-bottom: 20px;
+    }
+    .results-container.visible {
+      display: block;
+    }
+
+    /* Shop block */
+    .shop-block {
+      background: var(--white);
+      margin: 12px 12px 0;
+      border-radius: 12px;
+      overflow: hidden;
+      box-shadow: 0 2px 8px var(--shadow);
+      animation: fadeIn 0.35s ease forwards;
+    }
+
+    .shop-header {
+      display: flex;
+      align-items: center;
+      padding: 12px 14px;
+      border-bottom: 1px solid var(--border);
+    }
+    .shop-icon {
+      font-size: 20px;
+      margin-right: 8px;
+    }
+    .shop-name {
+      font-size: 15px;
+      font-weight: 600;
+      color: var(--text);
+      flex: 1;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .shop-meta {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin-top: 2px;
+    }
+    .shop-rating {
+      font-size: 12px;
+      color: #FF9800;
+      font-weight: 600;
+    }
+    .shop-sales {
+      font-size: 12px;
+      color: var(--text-secondary);
+    }
+
+    .shop-header-left {
+      display: flex;
+      flex-direction: column;
+      flex: 1;
+      min-width: 0;
+    }
+
+    /* Product grid: 2 columns */
+    .product-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 0;
+      padding: 0;
+    }
+
+    .product-card {
+      text-decoration: none;
+      color: var(--text);
+      display: block;
+      padding: 8px;
+      border-bottom: 1px solid #f0f0f0;
+      border-right: 1px solid #f0f0f0;
+      transition: background 0.15s;
+      animation: fadeIn 0.3s ease forwards;
+      animation-fill-mode: backwards;
+    }
+    .product-card:nth-child(2n) {
+      border-right: none;
+    }
+    .product-card:active {
+      background: #FAFAFA;
+    }
+
+    .product-img-wrapper {
+      width: 100%;
+      aspect-ratio: 1 / 1;
+      background: #f8f8f8;
+      border-radius: 8px;
+      overflow: hidden;
+      margin-bottom: 8px;
+    }
+    .product-img-wrapper img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
+
+    .product-price {
+      font-size: 18px;
+      font-weight: 700;
+      color: var(--primary);
+      line-height: 1.2;
+      margin-bottom: 4px;
+    }
+    .product-price .yen {
+      font-size: 13px;
+      font-weight: 600;
+    }
+
+    .product-title {
+      font-size: 13px;
+      color: var(--text);
+      line-height: 1.4;
+      height: 2.8em;
+      overflow: hidden;
+      display: -webkit-box;
+      -webkit-line-clamp: 2;
+      -webkit-box-orient: vertical;
+      text-overflow: ellipsis;
+    }
+
+    /* Stagger animation for product cards */
+    .product-card:nth-child(1) { animation-delay: 0.05s; }
+    .product-card:nth-child(2) { animation-delay: 0.10s; }
+    .product-card:nth-child(3) { animation-delay: 0.15s; }
+    .product-card:nth-child(4) { animation-delay: 0.20s; }
+    .product-card:nth-child(5) { animation-delay: 0.25s; }
+    .product-card:nth-child(6) { animation-delay: 0.30s; }
+
+    /* Results count */
+    .results-summary {
+      font-size: 13px;
+      color: var(--text-secondary);
+      padding: 10px 16px 0;
+      text-align: center;
+    }
+    .results-summary strong {
+      color: var(--primary);
+    }
+  </style>
+</head>
+<body>
+
+  <!-- Header -->
+  <div class="header">
+    <button class="back-btn" onclick="goBack()">←</button>
+    同款通
+  </div>
+
+  <!-- Keyword bar -->
+  <div class="keyword-bar" id="keywordBar">
+    搜索: <span id="keywordText"></span>
+  </div>
+
+  <!-- Loading -->
+  <div class="loading-section" id="loadingSection">
+    <div class="spinner"></div>
+    <div class="loading-text">搜索中...</div>
+  </div>
+
+  <!-- Empty / Error state -->
+  <div class="empty-section" id="emptySection">
+    <div class="empty-icon" id="emptyIcon">🔍</div>
+    <div class="empty-text" id="emptyText">未找到相关商品</div>
+    <button class="empty-btn" onclick="goBack()">换个关键词试试</button>
+  </div>
+
+  <!-- Results -->
+  <div class="results-container" id="resultsContainer"></div>
+
+  <script>
+    var API_URL = '/api/search';
+    var keyword = '';
+
+    function getUrlParams() {
+      var params = {};
+      var qs = window.location.search.substring(1);
+      var pairs = qs.split('&');
+      for (var i = 0; i < pairs.length; i++) {
+        var pair = pairs[i].split('=');
+        var key = decodeURIComponent(pair[0]);
+        var val = pair.length > 1 ? decodeURIComponent(pair[1]) : '';
+        params[key] = val;
+      }
+      return params;
+    }
+
+    function goBack() {
+      if (document.referrer && document.referrer.indexOf(location.host) !== -1) {
+        history.back();
+      } else {
+        window.location.href = 'index.html';
+      }
+    }
+
+    function showLoading(show) {
+      document.getElementById('loadingSection').style.display = show ? 'flex' : 'none';
+    }
+
+    function showEmpty(icon, text) {
+      document.getElementById('emptyIcon').textContent = icon || '🔍';
+      document.getElementById('emptyText').textContent = text || '未找到相关商品';
+      document.getElementById('emptySection').classList.add('visible');
+      document.getElementById('resultsContainer').classList.remove('visible');
+    }
+
+    function hideEmpty() {
+      document.getElementById('emptySection').classList.remove('visible');
+    }
+
+    function search(keyword) {
+      showLoading(true);
+      hideEmpty();
+      document.getElementById('resultsContainer').classList.remove('visible');
+
+      fetch(API_URL, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ keyword: keyword })
+      })
+      .then(function(res) {
+        if (!res.ok) {
+          throw new Error('服务器错误: ' + res.status);
+        }
+        return res.json();
+      })
+      .then(function(data) {
+        showLoading(false);
+        renderResults(data);
+      })
+      .catch(function(err) {
+        showLoading(false);
+        showEmpty('⚠️', '搜索失败: ' + err.message);
+      });
+    }
+
+    function formatPrice(price) {
+      // Ensure two decimal places if it's a number
+      var num = parseFloat(price);
+      if (isNaN(num)) return price;
+      return num.toFixed(2).replace(/\.?0+$/, '') || '0';
+    }
+
+    function formatSales(sales) {
+      if (!sales) return '';
+      // Try to display compact number
+      var num = parseInt(sales, 10);
+      if (isNaN(num)) return sales;
+      if (num >= 10000) {
+        var wan = (num / 10000);
+        return '已售' + (wan >= 10 ? Math.round(wan) + '万+' : wan.toFixed(1) + '万+');
+      }
+      return '已售' + num + '+';
+    }
+
+    function renderResults(data) {
+      var container = document.getElementById('resultsContainer');
+      container.innerHTML = '';
+
+      // data expected format:
+      // { shops: [ { shop_name, rating, sales, products: [ { title, price, image, url } ] } ] }
+      // Also support flat format: { products: [ { title, price, image, url, shop_name, rating, sales } ] }
+      var shops = data.shops || [];
+      var productsFlat = data.products || [];
+
+      // If no shops array, group flat products by shop_name
+      if (shops.length === 0 && productsFlat.length > 0) {
+        var shopMap = {};
+        for (var i = 0; i < productsFlat.length; i++) {
+          var p = productsFlat[i];
+          var sName = p.shop_name || '其他店铺';
+          if (!shopMap[sName]) {
+            shopMap[sName] = {
+              shop_name: sName,
+              rating: p.rating || '',
+              sales: p.sales || '',
+              products: []
+            };
+          }
+          shopMap[sName].products.push(p);
+        }
+        shops = Object.values(shopMap);
+      }
+
+      if (shops.length === 0) {
+        showEmpty('🔍', '未找到相关商品');
+        return;
+      }
+
+      var totalProducts = 0;
+      for (var s = 0; s < shops.length; s++) {
+        totalProducts += (shops[s].products || []).length;
+      }
+
+      // Summary
+      var summary = document.createElement('div');
+      summary.className = 'results-summary';
+      summary.innerHTML = '找到 <strong>' + totalProducts + '</strong> 件商品，来自 <strong>' + shops.length + '</strong> 家店铺';
+      container.appendChild(summary);
+
+      for (var si = 0; si < shops.length; si++) {
+        var shop = shops[si];
+        var shopProducts = shop.products || [];
+        if (shopProducts.length === 0) continue;
+
+        var block = document.createElement('div');
+        block.className = 'shop-block';
+        block.style.animationDelay = (si * 0.08) + 's';
+
+        // Shop header
+        var header = document.createElement('div');
+        header.className = 'shop-header';
+
+        var shopIcon = document.createElement('span');
+        shopIcon.className = 'shop-icon';
+        shopIcon.textContent = '🏪';
+
+        var headerLeft = document.createElement('div');
+        headerLeft.className = 'shop-header-left';
+
+        var nameEl = document.createElement('div');
+        nameEl.className = 'shop-name';
+        nameEl.textContent = shop.shop_name || '店铺';
+
+        var metaEl = document.createElement('div');
+        metaEl.className = 'shop-meta';
+
+        if (shop.rating) {
+          var ratingEl = document.createElement('span');
+          ratingEl.className = 'shop-rating';
+          ratingEl.textContent = '⭐ ' + shop.rating;
+          metaEl.appendChild(ratingEl);
+        }
+
+        var salesStr = formatSales(shop.sales);
+        if (salesStr) {
+          var salesEl = document.createElement('span');
+          salesEl.className = 'shop-sales';
+          salesEl.textContent = '📦 ' + salesStr;
+          metaEl.appendChild(salesEl);
+        }
+
+        headerLeft.appendChild(nameEl);
+        headerLeft.appendChild(metaEl);
+        header.appendChild(shopIcon);
+        header.appendChild(headerLeft);
+        block.appendChild(header);
+
+        // Product grid
+        var grid = document.createElement('div');
+        grid.className = 'product-grid';
+
+        for (var pi = 0; pi < shopProducts.length; pi++) {
+          var product = shopProducts[pi];
+          var card = document.createElement('a');
+          card.className = 'product-card';
+          card.href = product.url || '#';
+          card.target = '_blank';
+          card.rel = 'noopener noreferrer';
+
+          // Image
+          var imgWrapper = document.createElement('div');
+          imgWrapper.className = 'product-img-wrapper';
+          var img = document.createElement('img');
+          img.src = product.image || '';
+          img.alt = product.title || '商品图片';
+          img.loading = 'lazy';
+          img.onerror = function() {
+            this.src = '';
+            this.style.display = 'none';
+          };
+          imgWrapper.appendChild(img);
+
+          // Price
+          var priceEl = document.createElement('div');
+          priceEl.className = 'product-price';
+          var priceStr = formatPrice(product.price);
+          priceEl.innerHTML = '<span class="yen">¥</span>' + priceStr;
+
+          // Title
+          var titleEl = document.createElement('div');
+          titleEl.className = 'product-title';
+          titleEl.textContent = product.title || '';
+
+          card.appendChild(imgWrapper);
+          card.appendChild(priceEl);
+          card.appendChild(titleEl);
+          grid.appendChild(card);
+        }
+
+        block.appendChild(grid);
+        container.appendChild(block);
+      }
+
+      container.classList.add('visible');
+    }
+
+    // --- Init ---
+    (function init() {
+      var params = getUrlParams();
+      keyword = (params.keyword || '').trim();
+
+      if (!keyword) {
+        showEmpty('⚠️', '缺少搜索关键词');
+        showLoading(false);
+        return;
+      }
+
+      document.getElementById('keywordText').textContent = keyword;
+      search(keyword);
+    })();
+  </script>
+
+</body>
+</html>
